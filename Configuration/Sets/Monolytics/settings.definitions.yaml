@@ -1,0 +1,19 @@
+categories:
+  Monolytics:
+    label: 'Monolytics'
+    description: 'Session replay and website surveys. The extension adds the Monolytics tracker to every page of this site.'
+
+settings:
+  monolytics.domainCode:
+    label: 'Domain code'
+    description: 'Copy it from the install code in your [Monolytics dashboard](https://cloud.monolytics.app): the value of `domainCode`, without quotes. While it is empty, the extension adds nothing.'
+    category: Monolytics
+    type: string
+    default: ''
+
+  monolytics.waitForConsent:
+    label: 'Wait for cookie consent'
+    description: 'Recording starts only when your cookie banner turns it on. [How to connect your banner (?)](https://monolytics.app/cookie-consent/) Without a step in your cookie banner, recording will not start.'
+    category: Monolytics
+    type: bool
+    default: false

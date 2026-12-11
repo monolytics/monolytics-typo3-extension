@@ -1,0 +1,9 @@
+# Composer installs from the Packagist dist archive: only the extension.
+/.gitattributes export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/.prettierrc.json export-ignore
+/Build export-ignore
+/Tests export-ignore
+/composer.lock export-ignore
+/phpunit.xml.dist export-ignore

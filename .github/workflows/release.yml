@@ -1,0 +1,100 @@
+name: Release
+
+# Publishes the extension to the TYPO3 Extension Repository (TER) when a
+# maintainer pushes a release tag vX.Y.0 on a commit of main. Only maintainers
+# can create release tags, and the TER token TYPO3_API_TOKEN sits in the
+# environment `typo3-release`, which admits only those tags.
+#
+#   git tag v1.2.0 <commit of main> && git push origin v1.2.0
+#
+# The job packs the tag once with Tailor at the tag's version, checks that the
+# archive holds only the extension's files, installs it on a disposable TYPO3
+# 13.4 and 14.3 site, and publishes that same archive. Packagist reads every
+# tag as soon as it is pushed, so tag only a commit whose CI run on main passed;
+# this job refuses any other. A fix ships as the next minor version.
+on:
+  push:
+    tags:
+      - 'v*.*.0'
+
+permissions:
+  actions: read
+  contents: read
+
+# One release at a time, never cancelled half way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the tag to TER
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: typo3-release
+    steps:
+      - name: Refuse a tag that is not a release tag
+        run: |
+          if [[ ! "${GITHUB_REF}" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.0$ ]]; then
+            echo "::error::A release tag is vX.Y.0, not ${GITHUB_REF}."
+            exit 1
+          fi
+          echo "RELEASE_VERSION=${GITHUB_REF_NAME#v}" >> "${GITHUB_ENV}"
+
+      - name: Checkout the tag with the history of main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a tag off main or without a passed CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          if ! git rev-list --first-parent origin/main | grep -qx "${commit}"; then
+            echo "::error::${GITHUB_REF_NAME} is not on the first-parent line of main."
+            exit 1
+          fi
+          passed="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml \
+            --branch main --commit "${commit}" --status success --json databaseId --jq length)"
+          if [[ "${passed}" == 0 ]]; then
+            echo "::error::CI has no passed run on main for ${commit}."
+            exit 1
+          fi
+
+      # Tailor comes locked in composer.lock, in the PHP image of the lowest
+      # supported TYPO3. The version goes only into this build's ext_emconf.php.
+      - name: Pack the tag
+        run: |
+          image="$(TYPO3_VERSION=13.4 bash Build/sandbox.sh image)"
+          echo "PHP_IMAGE_ID=${image}" >> "${GITHUB_ENV}"
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --mount "type=bind,src=${PWD},dst=/app" --workdir /app "${image}" sh -euc '
+              composer install --no-interaction --no-progress
+              vendor/bin/tailor set-version "$1" --no-docs
+              vendor/bin/tailor create-artefact "$1" monolytics
+            ' sh "${RELEASE_VERSION}"
+          archive="tailor-version-artefact/monolytics_${RELEASE_VERSION}.zip"
+          unzip -Z1 "${archive}" | bash Build/check-package.sh
+          mkdir -p .Build/release
+          unzip -q "${archive}" -d .Build/release
+          grep -qF "'version' => '${RELEASE_VERSION}'" .Build/release/ext_emconf.php
+
+      - name: Install the archive on TYPO3 13.4 and 14.3 and smoke it
+        env:
+          EXTENSION_DIR: ${{ github.workspace }}/.Build/release
+        run: |
+          for typo3 in 13.4 14.3; do
+            TYPO3_VERSION="${typo3}" bash Build/sandbox.sh smoke
+          done
+
+      - name: Publish the archive to TER
+        env:
+          TYPO3_API_TOKEN: ${{ secrets.TYPO3_API_TOKEN }}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp --env TYPO3_API_TOKEN \
+            --mount "type=bind,src=${PWD},dst=/app" --workdir /app "${PHP_IMAGE_ID}" sh -euc '
+              vendor/bin/tailor ter:publish "$1" monolytics \
+                --artefact="tailor-version-artefact/monolytics_$1.zip"
+            ' sh "${RELEASE_VERSION}"

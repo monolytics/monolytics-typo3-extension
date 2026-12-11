@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit
+  bootstrap="vendor/autoload.php"
+  cacheDirectory=".Build/phpunit"
+  colors="true"
+  failOnDeprecation="true"
+  failOnNotice="true"
+  failOnPhpunitDeprecation="true"
+  failOnRisky="true"
+  failOnWarning="true"
+>
+  <testsuites>
+    <testsuite name="Monolytics TYPO3 Extension">
+      <directory>Tests/Unit</directory>
+    </testsuite>
+  </testsuites>
+</phpunit>

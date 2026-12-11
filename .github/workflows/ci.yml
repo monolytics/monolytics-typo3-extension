@@ -1,0 +1,62 @@
+name: CI
+
+# On every pull request and push to main, on GitHub-hosted runners and without
+# secrets: format, Composer metadata, PHP syntax and unit tests, the files that
+# Composer users get, and a disposable TYPO3 13.4 and 14.3 site that installs
+# those files and checks the page <head> (Build/sandbox.sh smoke).
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check format
+        run: npx --yes prettier@3.10.1 --check .
+
+      - name: Check the files Composer users get
+        run: git archive --format=tar HEAD | tar -t | bash Build/check-package.sh
+
+      # PHP and Composer come from the image sandbox.sh builds on a PHP image
+      # pinned by digest.
+      - name: Validate Composer metadata, lint PHP and run the unit tests
+        run: bash Build/php-checks.sh
+
+  smoke:
+    name: Smoke TYPO3 ${{ matrix.typo3 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        typo3:
+          - '13.4'
+          - '14.3'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the extension on a disposable TYPO3 and smoke it
+        env:
+          TYPO3_VERSION: ${{ matrix.typo3 }}
+        run: bash Build/sandbox.sh smoke
