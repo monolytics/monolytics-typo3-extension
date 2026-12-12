@@ -7,8 +7,7 @@
   "support": {
     "email": "support@monolytics.app",
     "docs": "https://monolytics.app/integrations/typo3/",
-    "source": "https://github.com/monolytics/monolytics-typo3-extension",
-    "issues": "https://github.com/monolytics/monolytics-typo3-extension/issues"
+    "source": "https://github.com/monolytics/monolytics-typo3-extension"
   },
   "keywords": [
     "TYPO3",
